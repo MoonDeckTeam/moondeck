@@ -171,6 +171,7 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
             raise err
     else:
         # Lazy import to improve CLI performance
+        import asyncio
         import socket
         import ipaddress
         from wakeonlan import send_magic_packet
@@ -199,7 +200,10 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
             raise Exception(f"WOL failed - {address} does not have any IPv4 or IPv6 interfaces!") 
         
         tried_addresses = []
+        sent_packet = False
+        network_unreachable = False
         def try_send_magic_packet(ip_address, family):
+            nonlocal sent_packet, network_unreachable
             try:
                 cache_key = (ip_address, family)
                 if cache_key in tried_addresses:
@@ -210,19 +214,37 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
                 logger.info(f"Sending WOL ({hostname} - {mac}) to {address_log} on port {port}")
 
                 send_magic_packet(mac, ip_address=ip_address, address_family=family, port=port)
+                sent_packet = True
             except OSError as err:
                 acceptable_errors = [101]
                 if err.errno in acceptable_errors:
+                    network_unreachable = True
                     logger.warning(f"WOL failed: {str(err)}")
                 else:
                     raise
 
-        for family, address_info in infos:
-            if family == socket.AF_INET:
-                # Broadcast for IPv4
-                try_send_magic_packet("255.255.255.255", family)
+        # On resume, routing may not be ready yet. Do not wait for the runner's
+        # normal ten-second WOL interval when every destination is unreachable.
+        loop = asyncio.get_running_loop()
+        retry_deadline = loop.time() + 30
+        while True:
+            tried_addresses.clear()
+            for family, address_info in infos:
+                if family == socket.AF_INET:
+                    # Broadcast for IPv4
+                    try_send_magic_packet("255.255.255.255", family)
 
-            try_send_magic_packet(address_info, family)
+                try_send_magic_packet(address_info, family)
+
+            if sent_packet or not network_unreachable:
+                return
+
+            remaining = retry_deadline - loop.time()
+            if remaining <= 0:
+                logger.warning("WOL network retry window expired")
+                return
+
+            await asyncio.sleep(min(0.25, remaining))
 
 
 def is_moondeck_runner_ready():
