@@ -130,7 +130,7 @@ def async_scope_log(log_fn):
     return decorator
 
 
-async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, custom_exec: Optional[str] = None):
+async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, custom_exec: Optional[str] = None, log_network_errors: bool = True) -> bool:
     assert port > 0 and port <= 65535
 
     if custom_exec:
@@ -162,6 +162,7 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
             logger.info(f"WOL exec ({custom_exec}) output:{newline}{buffer.getvalue().strip(newline)}")
             if wol_proc.returncode:
                 raise Exception(f"Custom WOL failed with code {wol_proc.returncode}")
+            return True
         except asyncio.CancelledError as err:
             if reaper:
                 assert wol_proc is not None
@@ -171,6 +172,8 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
             raise err
     else:
         # Lazy import to improve CLI performance
+        import asyncio
+        import errno
         import socket
         import ipaddress
         from wakeonlan import send_magic_packet
@@ -192,28 +195,40 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
         if info:
             infos = [info]
         else:
-            infos = [(x[0], x[4][0]) for x in socket.getaddrinfo(address, port, family=socket.AF_UNSPEC)
+            try:
+                loop = asyncio.get_running_loop()
+                addr_infos = await loop.getaddrinfo(address, port, family=socket.AF_UNSPEC)
+            except socket.gaierror as err:
+                log_fn = logger.warning if log_network_errors else logger.debug
+                log_fn(f"WOL failed to resolve {address}: {err}")
+                return False
+
+            infos = [(x[0], x[4][0]) for x in addr_infos
                     if x[0] in [socket.AF_INET, socket.AF_INET6] and isinstance(x[4][0], str)]
 
         if not infos:
-            raise Exception(f"WOL failed - {address} does not have any IPv4 or IPv6 interfaces!") 
-        
-        tried_addresses = []
+            raise Exception(f"WOL failed - {address} does not have any IPv4 or IPv6 interfaces!")
+
+        tried_addresses = set()
+        sent_packet = False
+        acceptable_errors = {errno.ENETUNREACH, errno.ENETDOWN, errno.EHOSTUNREACH}
+
         def try_send_magic_packet(ip_address, family):
+            nonlocal sent_packet
+            cache_key = (ip_address, family)
+            if cache_key in tried_addresses:
+                return
+
+            tried_addresses.add(cache_key)
+            address_log = address if address == ip_address else f"{address} ({ip_address})"
             try:
-                cache_key = (ip_address, family)
-                if cache_key in tried_addresses:
-                    return
-
-                tried_addresses.append(cache_key)
-                address_log = address if address == ip_address else f"{address} ({ip_address})"
-                logger.info(f"Sending WOL ({hostname} - {mac}) to {address_log} on port {port}")
-
                 send_magic_packet(mac, ip_address=ip_address, address_family=family, port=port)
+                logger.info(f"Sent WOL ({hostname} - {mac}) to {address_log} on port {port}")
+                sent_packet = True
             except OSError as err:
-                acceptable_errors = [101]
                 if err.errno in acceptable_errors:
-                    logger.warning(f"WOL failed: {str(err)}")
+                    log_fn = logger.warning if log_network_errors else logger.debug
+                    log_fn(f"WOL failed ({hostname} - {mac}) to {address_log} on port {port}: {err}")
                 else:
                     raise
 
@@ -223,6 +238,8 @@ async def wake_on_lan(hostname: str, address: str, mac: str, port: int = 9, cust
                 try_send_magic_packet("255.255.255.255", family)
 
             try_send_magic_packet(address_info, family)
+
+        return sent_packet
 
 
 def is_moondeck_runner_ready():
