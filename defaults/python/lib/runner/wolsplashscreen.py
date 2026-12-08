@@ -28,17 +28,26 @@ class WolSplashScreen:
         else:
             self.__timeout_data = None
 
-    async def __do_wol(self):
-        await wake_on_lan(hostname=self.__hostname,
-                          address=self.__address,
-                          mac=self.__mac,
-                          port=self.__wol_port,
-                          custom_exec=self.__custom_wol_exec)
+    async def __do_wol(self, log_network_errors: bool = True) -> bool:
+        return await wake_on_lan(hostname=self.__hostname,
+                                 address=self.__address,
+                                 mac=self.__mac,
+                                 port=self.__wol_port,
+                                 custom_exec=self.__custom_wol_exec,
+                                 log_network_errors=log_network_errors)
 
-    async def __wol_loop(self):
+    async def __wol_loop(self, send_once: bool = False):
+        log_network_errors = True
         while True:
-            await self.__do_wol()
-            await asyncio.sleep(10)
+            sent = await self.__do_wol(log_network_errors=log_network_errors)
+            if sent:
+                if send_once:
+                    return
+                log_network_errors = True
+                await asyncio.sleep(10)
+            else:
+                log_network_errors = False
+                await asyncio.sleep(0.25)
 
     async def __show_wol_screen(self):
         if self.__timeout_data:
@@ -64,9 +73,12 @@ class WolSplashScreen:
                 await self.__wol_screen_task
 
             if self.__wol_task:
-                self.__wol_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await self.__wol_task
+                if not self.__wol_task.done():
+                    self.__wol_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await self.__wol_task
+                elif exc_type is None and not self.__wol_task.cancelled():
+                    self.__wol_task.result()
 
             if self.__timeout_data["wol_shown"]:
                 await self.__timeout_data["wol_screen"].__aexit__(exc_type, exc, tb)
@@ -75,6 +87,9 @@ class WolSplashScreen:
         logger.info(f"Buddy: {buddy_status}, Server: {server_status}")
         if self.__timeout_data is None:
             return False
+
+        if self.__wol_task and self.__wol_task.done() and not self.__wol_task.cancelled():
+            self.__wol_task.result()
 
         buddy_status_is_irrelevant = buddy_status is None
         server_status_is_irrelevant = server_status is None
@@ -88,8 +103,8 @@ class WolSplashScreen:
         buddy_is_off = buddy_status_is_irrelevant or not buddy_status
         server_is_off = server_status_is_irrelevant or not server_status
         if buddy_is_off and server_is_off and self.__send_wol_once:
-            await self.__do_wol()
-            self.__send_wol_once = None
+            self.__wol_task = asyncio.create_task(self.__wol_loop(send_once=True))
+            self.__send_wol_once = False
         
         show_status = not buddy_status_is_irrelevant and not server_status_is_irrelevant
         self.__timeout_data["wol_screen"].set_status(gamestream=server_status if show_status else None,
