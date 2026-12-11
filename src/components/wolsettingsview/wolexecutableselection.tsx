@@ -20,7 +20,7 @@ export const WOLExecutableSelection: FC<Props> = ({ hostSettings }) => {
       return null;
     }).then((result) => {
       if (result !== null) {
-        settingsManager.updateHost((settings) => { settings.wolSettings.customWolExecPath = result.realpath; });
+        settingsManager.updateHost((settings) => { settings.wolSettings.customWolExecPath = result.path; });
       }
     }).catch((error) => logger.error(error));
   };

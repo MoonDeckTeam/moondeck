@@ -21,7 +21,7 @@ export const MoonlightExecutableSelection: FC = () => {
       return null;
     }).then((result) => {
       if (result !== null) {
-        settingsManager.update((userSettings) => { userSettings.moonlightExecPath = result.realpath; });
+        settingsManager.update((userSettings) => { userSettings.moonlightExecPath = result.path; });
       }
     }).catch((error) => logger.error(error));
   };
