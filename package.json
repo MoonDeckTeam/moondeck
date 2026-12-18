@@ -39,7 +39,7 @@
   "homepage": "https://github.com/MoonDeckTeam/moondeck#readme",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.11.1",
+    "@decky/ui": "^5.0.2",
     "@eslint/js": "^9.39.1",
     "@rollup/rollup-linux-x64-musl": "^4.64.0",
     "@stylistic/eslint-plugin": "^5.6.1",
