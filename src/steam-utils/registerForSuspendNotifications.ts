@@ -1,4 +1,4 @@
-import { findModuleExport } from "@decky/ui";
+import * as DeckyUI from "@decky/ui";
 import { getSuspendResumeStore } from "./getSuspendResumeStore";
 import { logger } from "../lib/logger";
 
@@ -13,12 +13,46 @@ interface SleepManager {
 };
 const NullCallback = () => { };
 
+type VarFilter = (value: unknown, name?: string) => unknown;
+// `findVar` only exists in the Decky UI 5.x runtime (provided by the loader), but we are still using 4.x typings.
+type DeckyUIRuntime = typeof DeckyUI & { findVar?: (filter: VarFilter, minVars?: number) => unknown };
+
+function isSleepManager(value: unknown): value is SleepManager {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as Partial<Record<keyof SleepManager, unknown>>;
+  return typeof candidate.RegisterForNotifyResumeFromSuspend === "function" &&
+    typeof candidate.RegisterForNotifyRequestSuspend === "function";
+}
+
+/**
+ * Older SteamOS builds export the SleepManager from its module, while newer
+ * builds (SteamRT3) only keep it in module scope. The latter can only be found
+ * via `findVar`, which is available starting with Decky UI 5.x runtime.
+ */
+function findSleepManager(): SleepManager | null {
+  const exported: unknown = DeckyUI.findModuleExport(isSleepManager);
+  if (isSleepManager(exported)) {
+    return exported;
+  }
+
+  const { findVar } = DeckyUI as DeckyUIRuntime;
+  if (typeof findVar !== "function") {
+    logger.warn("SleepManager is not exported and findVar is unavailable - Decky Loader might be outdated.");
+    return null;
+  }
+
+  const scoped = findVar(isSleepManager);
+  return isSleepManager(scoped) ? scoped : null;
+}
+
 /**
  * Invokes appropriate callback when user suspends or unsuspends the deck.
  */
 export function registerForSuspendNotifications(onSuspend: () => Promise<void>, onResume: () => Promise<void>): () => void {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access
-  const sleepManager: SleepManager | undefined = findModuleExport((mod: any) => mod?.RegisterForNotifyResumeFromSuspend && mod?.RegisterForNotifyRequestSuspend);
+  const sleepManager = findSleepManager();
   if (!sleepManager) {
     logger.toast("Failed to find SleepManager!", { output: "error" });
     return NullCallback;
