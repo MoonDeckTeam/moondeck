@@ -31,6 +31,11 @@ export const ButtonStyleView: FC = () => {
           value={settings.buttonStyle.showFocusRing}
           setValue={(value) => settingsManager.update((settings) => { settings.buttonStyle.showFocusRing = value; })}
         />
+        <ToggleField
+          label="Show current host on the button"
+          value={settings.buttonStyle.showHostName}
+          setValue={(value) => settingsManager.update((settings) => { settings.buttonStyle.showHostName = value; })}
+        />
       </DialogControlsSection>
       <DialogControlsSection>
         <DialogControlsSectionHeader>Position</DialogControlsSectionHeader>

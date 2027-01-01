@@ -153,6 +153,7 @@ export interface ButtonPositionSettings {
 
 export interface ButtonStyleSettings {
   showFocusRing: boolean;
+  showHostName: boolean;
   theme: typeof buttonStyles[number];
 }
 

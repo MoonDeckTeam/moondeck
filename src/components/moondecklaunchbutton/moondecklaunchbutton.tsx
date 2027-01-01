@@ -2,12 +2,12 @@ import { AppType, UserSettings, isAppTypeSupported, logger } from "../../lib";
 import { Button, Focusable, appDetailsClasses, appDetailsHeaderClasses, basicAppDetailsSectionStylerClasses, joinClassNames, playSectionClasses, showModal, sleep } from "@decky/ui";
 import { CSSProperties, FC, useContext, useEffect, useRef, useState } from "react";
 import { OffsetStyle, achorPositionName } from "./offsetstyle";
+import { useCurrentHostSettings, useCurrentSettings } from "../../hooks";
 import { ButtonStyle } from "./buttonstyle";
 import { ContainerStyle } from "./containerstyle";
 import { LaunchPromptModal } from "./launchpromptmodal";
 import { MoonDeckContext } from "../../contexts";
 import { MoonDeckMain } from "../icons";
-import { useCurrentSettings } from "../../hooks";
 
 interface Props {
   appId: number;
@@ -18,10 +18,11 @@ interface Props {
 interface ShellProps {
   buttonPosition?: UserSettings["buttonPosition"];
   buttonStyle: UserSettings["buttonStyle"];
+  hostName?: string;
   onClick?: (onDone: () => void) => void;
 }
 
-export const MoonDeckLaunchButtonShell: FC<ShellProps> = ({ onClick, buttonPosition, buttonStyle }) => {
+export const MoonDeckLaunchButtonShell: FC<ShellProps> = ({ onClick, buttonPosition, buttonStyle, hostName }) => {
   const [clickPending, setClickPending] = useState(false);
   const handleClick = (() => {
     if (onClick) {
@@ -42,10 +43,11 @@ export const MoonDeckLaunchButtonShell: FC<ShellProps> = ({ onClick, buttonPosit
         <Button
           disabled={clickPending}
           noFocusRing={!buttonStyle.showFocusRing}
-          className={joinClassNames(playSectionClasses.MenuButton, "moondeck-button")}
+          className={joinClassNames(playSectionClasses.MenuButton, "moondeck-button", hostName ? "with-text" : "")}
           onClick={handleClick}
         >
           <MoonDeckMain />
+          {hostName && `Stream on ${hostName}`}
         </Button>
       </Focusable>
     </Focusable>
@@ -55,6 +57,7 @@ export const MoonDeckLaunchButtonShell: FC<ShellProps> = ({ onClick, buttonPosit
 const MoonDeckLaunchButton: FC<Props> = ({ appId, appName, appType }) => {
   const { moonDeckAppLauncher } = useContext(MoonDeckContext);
   const settings = useCurrentSettings();
+  const hostSettings = useCurrentHostSettings();
 
   if (!isAppTypeSupported(appType) || settings === null) {
     return null;
@@ -64,6 +67,7 @@ const MoonDeckLaunchButton: FC<Props> = ({ appId, appName, appType }) => {
     <MoonDeckLaunchButtonShell
       buttonPosition={settings.buttonPosition}
       buttonStyle={settings.buttonStyle}
+      hostName={settings.buttonStyle.showHostName ? hostSettings?.hostName : undefined}
       onClick={(onDone: () => void) => {
         const launchApp = async (): Promise<void> => {
           await moonDeckAppLauncher.launchApp(appId, appName, AppType.MoonDeck);

@@ -122,11 +122,12 @@ class ButtonPositionSettings(TypedDict):
 
 class ButtonStyleSettings(TypedDict):
     showFocusRing: bool
+    showHostName: bool
     theme: Literal["HighContrast", "Clean"]
 
 
 class UserSettings(TypedDict):
-    version: Literal[45]
+    version: Literal[46]
     clientId: str
     currentHostId: Optional[str]
     gameSession: GameSessionSettings
@@ -168,6 +169,7 @@ class UserSettingsManager(SettingsManager[UserSettings]):
             },
             "buttonStyle": {
                 "showFocusRing": True,
+                "showHostName": False,
                 "theme": "Clean"
             },
             "enableMoondeckShortcuts": True,
@@ -416,3 +418,6 @@ class UserSettingsManager(SettingsManager[UserSettings]):
             for host in data["hostSettings"].keys():
                 data["hostSettings"][host]["wolSettings"]["enabled"] = True
                 data["hostSettings"][host]["wolSettings"]["promptBeforeWake"] = True
+        if data["version"] == 45:
+            data["version"] = 46
+            data["buttonStyle"]["showHostName"] = False

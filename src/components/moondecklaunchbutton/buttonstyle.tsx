@@ -63,6 +63,15 @@ export const ButtonStyle: FC<Props> = ({ theme }) => {
               margin: 0 !important;
             }
 
+            .moondeck-button.with-text {
+              width: auto !important;
+              padding: 0 12px;
+              gap: 8px;
+              color: #fff;
+              font-size: 16px;
+              white-space: nowrap;
+            }
+
             .moondeck-button svg path {
               fill: currentcolor;
             }
